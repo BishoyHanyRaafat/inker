@@ -145,8 +145,12 @@ async fn main() {
         if *DEBUG {
             base.merge(
                 SwaggerUi::new("/swagger-ui")
-                    .url("/api-doc/openapi.json", openapi::ApiDoc::openapi()),
+                    .url("/api/v1/openapi.json", openapi::ApiDoc::openapi()),
             )
+        // ApiBuilder::new(app)
+        //     .register(queue_storage)
+        //     .build()
+        //     .merge(ServeApp::new())
         } else {
             base
         }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema, Default)]
 pub struct SeededNote {
     #[schema(default = "1")]
     pub version: Option<String>,
@@ -20,7 +20,7 @@ pub struct SeededNote {
     pub learning_objectives: Option<Vec<String>>,
 }
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema, Default)]
 pub struct PatchedNote {
     pub version: Option<String>,
     pub content: Option<String>,

@@ -3,7 +3,8 @@ use crate::common::{
     valid_access_token,
 };
 use crate::fake_data;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, response};
+use inker_http::routes::notes::models::PatchedNote;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -138,4 +139,97 @@ async fn test_create_note_success_returns_201() {
     let body = assert_status_json(response, StatusCode::CREATED);
     assert_eq!(body["data"]["id"], inserted.id.to_string());
     assert_eq!(body["data"]["user_id"], inserted.user_id.to_string());
+}
+
+#[tokio::test]
+async fn test_patch_note_success_returns_200() {
+    let user_id = Uuid::new_v4();
+    let token = valid_access_token(user_id);
+    let note_id = Uuid::new_v4();
+    let inserted = PatchedNote {
+        title: Some("inserted title".to_string()),
+        content: Some("inserted content".to_string()),
+        ..Default::default()
+    };
+
+    let old = fake_data::note::model(note_id, user_id, "old", "old_content");
+    let inserted_model =
+        fake_data::note::model(note_id, user_id, "inserted title", "inserted content");
+
+    let db = MockDbBuilder::new()
+        .with_query_results::<entities::note::Model>(vec![vec![old.clone()], vec![inserted_model]])
+        .with_exec_results(vec![sea_orm::MockExecResult {
+            last_insert_id: 1,
+            rows_affected: 1,
+        }])
+        .build();
+    let server = create_test_server_with_db(db);
+    let response = server
+        .patch(&format!("/api/v1/notes/{}", note_id))
+        .authorization_bearer(token)
+        .json(&inserted)
+        .await;
+    let body = assert_status_json(response, StatusCode::OK);
+    assert_eq!(body["data"]["id"].as_str().unwrap(), note_id.to_string());
+
+    assert_eq!(
+        body["data"]["content"].as_str().unwrap(),
+        inserted.content.as_deref().unwrap()
+    );
+}
+
+#[tokio::test]
+async fn test_patch_note_by_id_returns_404_when_not_found() {
+    let user_id = Uuid::new_v4();
+    let token = valid_access_token(user_id);
+    let note_id = Uuid::new_v4();
+
+    let inserted = PatchedNote {
+        title: Some("inserted title".to_string()),
+        content: Some("inserted content".to_string()),
+        ..Default::default()
+    };
+    let db = MockDbBuilder::new()
+        .with_query_results::<entities::note::Model>(vec![vec![]])
+        .build();
+    let server = create_test_server_with_db(db);
+
+    let response = server
+        .patch(&format!("/api/v1/notes/{note_id}"))
+        .json(&inserted)
+        .authorization_bearer(token)
+        .await;
+
+    assert_status_json(response, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn test_patch_note_require_auth() {
+    let note_id = Uuid::new_v4();
+
+    let inserted = PatchedNote {
+        title: Some("inserted title".to_string()),
+        content: Some("inserted content".to_string()),
+        ..Default::default()
+    };
+    let db = MockDbBuilder::new()
+        .with_query_results::<entities::note::Model>(vec![vec![]])
+        .build();
+    let server = create_test_server_with_db(db);
+
+    let response = server
+        .patch(&format!("/api/v1/notes/{note_id}"))
+        .json(&inserted)
+        // .authorization_bearer("XYZ")
+        .await;
+
+    assert_status_json(response, StatusCode::BAD_REQUEST);
+
+    let response = server
+        .patch(&format!("/api/v1/notes/{note_id}"))
+        .json(&inserted)
+        .authorization_bearer("XYZ")
+        .await;
+
+    assert_status_json(response, StatusCode::BAD_REQUEST);
 }

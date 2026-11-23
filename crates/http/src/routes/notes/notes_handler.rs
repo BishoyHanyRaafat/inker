@@ -32,7 +32,7 @@ fn validate_note(note: &SeededNote) -> Result<(), AppError> {
 }
 
 fn validate_title(title: &str) -> Result<(), AppError> {
-    if title.is_empty() {
+    if title.trim().is_empty() {
         return Err(NotesError::TitleRequired.get_response());
     }
 
@@ -261,6 +261,129 @@ pub async fn patch_note(
             .try_into()
             .map_err(|e| BaseError::InternalServer.get_response().with_debug(e))?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // validate_title
+    #[test]
+    fn test_validate_title_success() {
+        assert!(validate_title("My Note").is_ok());
+    }
+
+    #[test]
+    fn test_validate_title_empty() {
+        assert!(validate_title("").is_err());
+    }
+
+    #[test]
+    fn test_validate_title_whitespace() {
+        assert!(validate_title("   ").is_err());
+    }
+
+    #[test]
+    fn test_validate_title_max_length() {
+        let title = "a".repeat(MAX_TITLE_LENGTH);
+        assert!(validate_title(&title).is_ok());
+    }
+
+    #[test]
+    fn test_validate_title_exceeds_max_length() {
+        let title = "a".repeat(MAX_TITLE_LENGTH + 1);
+        assert!(validate_title(&title).is_err());
+    }
+
+    // validate_content
+
+    #[test]
+    fn test_validate_content_success() {
+        assert!(validate_content("Some note content").is_ok());
+    }
+
+    #[test]
+    fn test_validate_content_empty() {
+        assert!(validate_content("").is_ok());
+    }
+
+    #[test]
+    fn test_validate_content_max_size() {
+        let content = "a".repeat(MAX_NOTE_CONTENT_BYTES);
+        assert!(validate_content(&content).is_ok());
+    }
+
+    #[test]
+    fn test_validate_content_exceeds_max_size() {
+        let content = "a".repeat(MAX_NOTE_CONTENT_BYTES + 1);
+        assert!(validate_content(&content).is_err());
+    }
+
+    // validate_version
+
+    #[test]
+    fn test_validate_version_success() {
+        assert!(validate_version("1".to_string()).is_ok());
+    }
+
+    #[test]
+    fn test_validate_version_invalid() {
+        assert!(validate_version("2".to_string()).is_err());
+    }
+
+    #[test]
+    fn test_validate_version_empty() {
+        assert!(validate_version(String::new()).is_err());
+    }
+
+    // validate_note
+
+    #[test]
+    fn test_validate_note_success() {
+        let note = SeededNote {
+            title: "My Note".to_string(),
+            content: "Some content".to_string(),
+            version: Some("1".to_string()),
+            ..Default::default()
+        };
+
+        assert!(validate_note(&note).is_ok());
+    }
+
+    #[test]
+    fn test_validate_note_without_version() {
+        let note = SeededNote {
+            title: "My Note".to_string(),
+            content: "Some content".to_string(),
+            version: None,
+            ..Default::default()
+        };
+
+        assert!(validate_note(&note).is_ok());
+    }
+
+    #[test]
+    fn test_validate_note_invalid_title() {
+        let note = SeededNote {
+            title: "   ".to_string(),
+            content: "Some content".to_string(),
+            ..Default::default()
+        };
+
+        assert!(validate_note(&note).is_err());
+    }
+
+    #[test]
+    fn test_validate_note_invalid_version() {
+        let note = SeededNote {
+            title: "My Note".to_string(),
+            content: "Some content".to_string(),
+            version: Some("2".to_string()),
+            ..Default::default()
+        };
+
+        assert!(validate_note(&note).is_err());
+    }
 }
 
 // TODO:
