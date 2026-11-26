@@ -64,6 +64,7 @@ impl<T> ApiResponse<T> {
         self
     }
 
+    #[allow(dead_code)]
     pub fn with_message(mut self, message: String) -> Self {
         self.message = message;
         self

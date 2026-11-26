@@ -1,7 +1,6 @@
 mod auth_errors;
 mod base_errors;
 mod notes_errors;
-mod youtube_errors;
 
 use crate::responses::ApiResponse;
 use axum::{http::StatusCode, response::IntoResponse};
@@ -11,7 +10,6 @@ use std::borrow::Cow;
 pub use auth_errors::AuthError;
 pub use base_errors::BaseError;
 pub use notes_errors::NotesError;
-pub use youtube_errors::YoutubeError;
 
 pub trait AppErrorTrait {
     fn status_code(&self) -> StatusCode;
@@ -34,7 +32,7 @@ macro_rules! impl_into_response {
     };
 }
 
-impl_into_response!(BaseError, AuthError, NotesError, YoutubeError);
+impl_into_response!(BaseError, AuthError, NotesError);
 
 pub type AppError = ApiResponse<()>;
 

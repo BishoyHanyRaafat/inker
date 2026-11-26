@@ -8,11 +8,12 @@ use crate::routes::auth::provider;
 use crate::routes::notes::models::{PatchedNote, SeededNote};
 use crate::routes::notes::notes_handler;
 use crate::routes::yt_material::models::{
-    ScheduledQuestion, YouTubeQuestionsRequest, YouTubeQuestionsResponse,
+    TaskResponse, YouTubeQuestionsRequest, YouTubeQuestionsResponse,
 };
 use crate::routes::yt_material::routes;
 use entities::sea_orm_active_enums::OauthProvider;
 use inker_http::routes::notes::models::Note;
+use shared_worker::ScheduledQuestion;
 use utoipa::OpenApi;
 
 #[derive(OpenApi)]
@@ -34,6 +35,8 @@ use utoipa::OpenApi;
         ApiResponse<String>,
         ApiResponse<Vec<Note>>,
         ApiResponse<Note>,
+        ApiResponse<TaskResponse>,
+        TaskResponse,
         PatchedNote,
         Auth,
         Token,
@@ -52,6 +55,7 @@ use utoipa::OpenApi;
         (name = "notes", description = "Notes and blocks management endpoints"),
         (name = "interactive", description = "Interactive streaming endpoints"),
         (name = "ws", description = "WebSocket endpoints"),
+        (name = "YouTube", description = "YouTube material processing endpoints"),
     ),
     info(
         title = "Inker API",

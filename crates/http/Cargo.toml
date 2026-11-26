@@ -2,6 +2,7 @@
 name = "http"
 version = "0.1.0"
 edition = "2024"
+autotests = false
 
 [lib]
 name = "inker_http"
@@ -43,11 +44,18 @@ utoipa-swagger-ui.workspace = true
 uuid.workspace = true
 yt-processing.workspace = true
 
+apalis.workspace = true
+apalis-board.workspace = true
+apalis-core.workspace = true
+apalis-postgres.workspace = true
 futures-util = "0.3"
+include_dir = "0.7"
+shared-worker.workspace = true
 tower_governor = "0.8"
+ulid.workspace = true
 
 [dev-dependencies]
-axum-test = "18.4.1"
+axum-test = "21.1.0"
 cargo-husky = { version = "1", features = [
   "precommit-hook",
   "run-cargo-check",
@@ -55,3 +63,8 @@ cargo-husky = { version = "1", features = [
   "run-cargo-fmt",
 ] }
 serde_json.workspace = true
+
+[[test]]
+name = "tests"
+path = "tests/mod.rs"
+

@@ -1,18 +1,27 @@
-use agentic_pipeline::pipeline::SectionQuestions;
 use serde::{Deserialize, Serialize};
+use shared_worker::ScheduledQuestion;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct YouTubeQuestionsRequest {
+    #[schema(example = "https://www.youtube.com/watch?v=dQw4w9WgXcQ")]
     pub url: String,
 }
 
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ScheduledQuestion {
-    pub trigger_at: f64,
-    pub questions: SectionQuestions,
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct YouTubeQuestionsResponse {
     pub questions: Vec<ScheduledQuestion>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TaskResponse {
+    #[schema(example = "01ARZ3NDEKTSV4RRFFQ69G5FAV")]
+    pub task_id: String,
+}
+
+impl TaskResponse {
+    pub fn new(task_id: impl ToString) -> Self {
+        Self {
+            task_id: task_id.to_string(),
+        }
+    }
 }

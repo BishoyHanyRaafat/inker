@@ -3,8 +3,11 @@
 use entities::sea_orm_active_enums::OauthProvider;
 use sea_orm::DatabaseConnection;
 use std::sync::Arc;
+use tokio::sync::Mutex;
 use user_agent_parser::UserAgentParser;
 
+pub mod apalis_config;
+mod apalis_frontend;
 pub mod config;
 pub mod errors;
 pub mod responses;
@@ -17,6 +20,7 @@ pub struct AppState {
     pub providers: Providers,
     pub http_client: reqwest::Client,
     pub youtube_captions: yt_processing::YouTubeCaptions,
+    pub queue_storage: Arc<Mutex<dyn apalis_config::JobQueue>>,
 }
 
 impl AppState {
@@ -26,6 +30,7 @@ impl AppState {
         providers: Providers,
         http_client: reqwest::Client,
         youtube_captions: yt_processing::YouTubeCaptions,
+        queue_storage: Arc<Mutex<dyn apalis_config::JobQueue>>,
     ) -> Self {
         Self {
             db,
@@ -33,6 +38,7 @@ impl AppState {
             providers,
             http_client,
             youtube_captions,
+            queue_storage,
         }
     }
 }

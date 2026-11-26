@@ -20,6 +20,11 @@ watch:
 		-w crates/entities \
 		-x "run --bin http"
 
+.PHONY: run-workers ## Runns the workers servers
+run-workers:
+	@echo "Running workers"
+	DATABASE_URL="$(DATABASE_URL)" cargo run --bin worker
+
 .PHONY: generate ## Generate SeaORM entities from the database
 generate:
 	@echo "Generating entities with SeaORM CLI..."

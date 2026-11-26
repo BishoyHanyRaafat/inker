@@ -5,12 +5,18 @@ members = [
   "crates/entities",
   "crates/http",
   "crates/migration",
+  "crates/shared-worker",
+  "crates/worker",
   "crates/yt-processing",
 ]
 
 [workspace.dependencies]
 agentic-pipeline = { path = "crates/agentic-pipeline" }
 anyhow = "1.0"
+apalis = { version = "1.2.0" }
+apalis-board = { version = "1.3.0", features = ["axum"] }
+apalis-core = { version = "1.2.0" }
+apalis-postgres = { version = "1.2.0" }
 argon2 = "0.5"
 async-trait = "0.1"
 axum = { version = "0.8", features = [
@@ -46,6 +52,7 @@ sea-orm = { version = "2.0.0-rc", features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+shared-worker = { path = "crates/shared-worker" }
 thiserror = "2.0.17"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
@@ -58,6 +65,7 @@ tracing-subscriber = { version = "0.3", features = [
   "env-filter",
   "fmt",
 ] }
+ulid = { version = "*", features = ["serde"] }
 url = "2"
 user-agent-parser = "*"
 utoipa = { version = "5", features = ["chrono", "uuid"] }

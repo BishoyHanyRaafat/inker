@@ -17,6 +17,7 @@ pub enum BaseError {
     #[error("Resource Not Found")]
     NotFound,
 
+    #[allow(dead_code)]
     #[error("Something went wrong")]
     UnprocessableEntity,
 }

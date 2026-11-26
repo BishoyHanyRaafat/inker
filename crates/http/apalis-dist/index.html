@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8" />
+    <!-- Trunk sets href from [build].public_url / --public-url (see Trunk guide). -->
+    <base href="/api/v1/apalis/ui/" />
+
+    <title>Apalis Board</title>
+    
+<script type="module">
+import init, * as bindings from '/api/v1/apalis/ui/apalis-board-web-5823c29734675b8c.js';
+
+const wasm = await init({ module_or_path: '/api/v1/apalis/ui/apalis-board-web-a351f1d115763aed_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+    <link rel="stylesheet" href="/api/v1/apalis/ui/input-4105c9be144c0791.css" integrity="sha384-ocxQYvnWZSjIgBKrkxKEFvRIHXGZqb/gGhU6TWAZwll4Q6gIEqqevLvS2F0UtVGD"/>
+<link rel="modulepreload" href="/api/v1/apalis/ui/apalis-board-web-5823c29734675b8c.js" crossorigin="anonymous" integrity="sha384-EPw5M3trF+sld5bRSOEJkRQ2N1x/2k4cOObAB2XHMw0x06fv6UPyQ6FXvix7F16F"><link rel="preload" href="/api/v1/apalis/ui/apalis-board-web-a351f1d115763aed_bg.wasm" crossorigin="anonymous" integrity="sha384-zHfC6OvQXI3x64mQ5gsKTT3jwQwQM8bsTybrykGv8tYcmxjv+iFLQ0rVS4DA6jqo" as="fetch" type="application/wasm"></head>
+
+<body class="h-screen overflow-hidden bg-background-dimmed text-white"></body>
+</html>

@@ -4,6 +4,7 @@
 //! This module provides reusable functions for creating test app states,
 //! mock databases, and test servers.
 
+use crate::memory_job_mock::MemoryJobQueue;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use inker_http::{AppState, OAuthProviderInfo, Providers};
@@ -11,6 +12,7 @@ use sea_orm::{DatabaseBackend, DatabaseConnection, MockDatabase};
 use serde_json::Value;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tokio::sync::Mutex;
 use user_agent_parser::UserAgentParser;
 use uuid::Uuid;
 
@@ -27,6 +29,7 @@ pub struct TestAppStateBuilder {
     ua_parser: Option<Arc<UserAgentParser>>,
     providers: Option<Providers>,
     http_client: Option<reqwest::Client>,
+    queue_storage: Option<Arc<Mutex<dyn inker_http::apalis_config::JobQueue>>>,
 }
 
 impl Default for TestAppStateBuilder {
@@ -43,6 +46,7 @@ impl TestAppStateBuilder {
             ua_parser: None,
             providers: None,
             http_client: None,
+            queue_storage: None,
         }
     }
 
@@ -70,6 +74,15 @@ impl TestAppStateBuilder {
         self
     }
 
+    /// Set a custom JobQueue
+    pub fn with_queue<Q: inker_http::apalis_config::JobQueue + 'static>(
+        mut self,
+        queue: Arc<Mutex<Q>>,
+    ) -> Self {
+        self.queue_storage = Some(queue);
+        self
+    }
+
     /// Build the AppState
     pub fn build(self) -> AppState {
         AppState::new(
@@ -78,6 +91,8 @@ impl TestAppStateBuilder {
             self.providers.unwrap_or_else(create_test_providers),
             self.http_client.unwrap_or_default(),
             yt_processing::YouTubeCaptions::new().unwrap(),
+            self.queue_storage
+                .unwrap_or_else(|| Arc::new(Mutex::new(MemoryJobQueue::default()))),
         )
     }
 }
@@ -172,7 +187,6 @@ pub fn create_test_server(app_state: AppState) -> TestServer {
             ..Default::default()
         },
     )
-    .expect("Failed to create test server")
 }
 
 /// Creates a TestServer with default test configuration.
@@ -187,6 +201,14 @@ pub fn create_default_test_server() -> TestServer {
 pub fn create_test_server_with_db(db: DatabaseConnection) -> TestServer {
     setup_test_env();
     create_test_server(create_test_app_state_with_db(db))
+}
+
+/// Creates a TestServer with a custom job queue.
+pub fn create_test_server_with_queue<Q: inker_http::apalis_config::JobQueue + 'static>(
+    queue: Arc<Mutex<Q>>,
+) -> TestServer {
+    setup_test_env();
+    create_test_server(TestAppStateBuilder::new().with_queue(queue).build())
 }
 
 /// Sets up required environment variables for testing.

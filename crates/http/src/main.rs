@@ -1,5 +1,5 @@
 #![allow(clippy::result_large_err)]
-
+use apalis_postgres::{PgPool, PostgresStorage};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderValue, Request, StatusCode};
@@ -7,11 +7,13 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use dotenvy::dotenv;
 use http_body_util::BodyExt;
+use inker_http::apalis_config::PostgresJobQueue;
 use reqwest::Method;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use sea_orm::{Database, DatabaseConnection};
 use std::fs;
 use std::{env, sync::Arc};
+use tokio::sync::Mutex;
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use user_agent_parser::UserAgentParser;
@@ -21,8 +23,9 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::config::DEBUG;
 use crate::responses::ApiResponse;
 pub use inker_http::OAuthProviderInfo;
-use inker_http::{AppState, Providers};
+use inker_http::{AppState, Providers, apalis_config};
 
+mod apalis_frontend;
 mod config;
 mod errors;
 mod openapi;
@@ -65,7 +68,7 @@ async fn debug_logger(request: Request<Body>, next: Next) -> Response {
             || content_type.starts_with("application/xml")
         {
             let body_str = String::from_utf8_lossy(&bytes);
-            const MAX_CHARS: usize = 500;
+            const MAX_CHARS: usize = 50;
             let preview: String = body_str.chars().take(MAX_CHARS).collect();
             if body_str.chars().count() > MAX_CHARS {
                 format!("{preview}... [truncated]")
@@ -117,10 +120,15 @@ async fn main() {
     let yaml_content = fs::read_to_string("resources/user_agent_regexes.yaml")
         .expect("Failed to read user agent regexes file");
     let ua_parser = Arc::new(UserAgentParser::from_str(yaml_content).unwrap());
-    let db: DatabaseConnection = Database::connect(database_url)
+    let db: DatabaseConnection = Database::connect(database_url.clone())
         .await
         .expect("Couldn't connect to the database");
+    let pool = PgPool::connect(database_url.as_str())
+        .await
+        .expect("Couldn't connect to Apalis database");
 
+    PostgresStorage::setup(&pool).await.unwrap();
+    let backend = PostgresJobQueue::new(&pool);
     // Create the application state
     let app_state = AppState::new(
         db,
@@ -128,6 +136,7 @@ async fn main() {
         Providers::default(),
         reqwest::Client::new(),
         yt_processing::YouTubeCaptions::new().unwrap(),
+        Arc::new(Mutex::new(backend.clone())),
     );
     let default_route = Router::new();
 
@@ -147,10 +156,7 @@ async fn main() {
                 SwaggerUi::new("/swagger-ui")
                     .url("/api/v1/openapi.json", openapi::ApiDoc::openapi()),
             )
-        // ApiBuilder::new(app)
-        //     .register(queue_storage)
-        //     .build()
-        //     .merge(ServeApp::new())
+            .merge(apalis_frontend::router(backend))
         } else {
             base
         }
@@ -170,7 +176,6 @@ async fn main() {
         .allow_credentials(true);
 
     let app_layer = app.layer(middleware::from_fn(debug_logger)).layer(cors);
-
     printer::print_routes(&app_layer);
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
@@ -182,34 +187,3 @@ async fn main() {
     .await
     .unwrap();
 }
-
-// For audio support later
-// For later use
-// use anyhow::Result;
-// use kalosm_streams::text_stream::TextStream;
-// use rodio::Decoder;
-// use rwhisper::WhisperBuilder;
-// use std::fs::File;
-// use std::io::BufReader as StdBufReader;
-//
-// #[tokio::main]
-// async fn main() -> Result<()> {
-//     // Load the Whisper model (Tiny English for speed)
-//     let model = WhisperBuilder::default()
-//         .with_source(rwhisper::WhisperSource::TinyEn)
-//         .build()
-//         .await?;
-//
-//     // Open an audio file
-//     let file = File::open("/Users/bishoy/Documents/rust/inker/crates/http/audio_example.wav")?;
-//     let buf = StdBufReader::new(file);
-//     let decoder = Decoder::new(buf)?; // rodio::Decoder
-//
-//     // Convert decoder to a source compatible with transcribe
-//     let mut transcription = model.transcribe(decoder);
-//
-//     // Print the transcription as it comes
-//     transcription.to_std_out().await?;
-//
-//     Ok(())
-// }

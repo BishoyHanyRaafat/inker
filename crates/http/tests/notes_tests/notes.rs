@@ -3,7 +3,7 @@ use crate::common::{
     valid_access_token,
 };
 use crate::fake_data;
-use axum::http::{StatusCode, response};
+use axum::http::StatusCode;
 use inker_http::routes::notes::models::PatchedNote;
 use serde_json::json;
 use uuid::Uuid;

@@ -389,4 +389,3 @@ mod tests {
 // TODO:
 // add caches for the content and extracted stuff
 // Fix OAuth2
-// Use sse for long lived requests and queues for tasks like ai stuff
