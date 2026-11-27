@@ -6,7 +6,7 @@ use agentic_pipeline::{
 };
 use apalis::prelude::Data;
 use sea_orm::{DatabaseBackend, MockDatabase};
-use shared_worker::{QuestionGenerationJob, SummaryGenerationJob, Workers, YoutubeError};
+use shared_worker::{AvailableWorkers, QuestionGenerationJob, SummaryGenerationJob, YoutubeError};
 use uuid::Uuid;
 use worker::{
     app_state::AppState,
@@ -248,9 +248,12 @@ fn test_config_from_env() {
 
 #[test]
 fn test_workers_enum_display() {
-    assert_eq!(Workers::SummaryGeneration.to_string(), "summary_generation");
     assert_eq!(
-        Workers::QuestionGeneration.to_string(),
+        AvailableWorkers::SummaryGeneration.to_string(),
+        "summary_generation"
+    );
+    assert_eq!(
+        AvailableWorkers::QuestionGeneration.to_string(),
         "question_generation"
     );
 }

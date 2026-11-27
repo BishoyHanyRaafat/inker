@@ -2,8 +2,12 @@ use apalis::prelude::{TaskBuilder, TaskId, TaskSink};
 use apalis_core::backend::{TaskResult, WaitForCompletion};
 use apalis_postgres::{PgPool, PostgresStorage};
 use async_trait::async_trait;
+use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
 use serde::Deserialize;
-use shared_worker::{QuestionGenerationJob, ScheduledQuestion, SummaryGenerationJob};
+use shared_worker::{
+    AvailableWorkers, QuestionGenerationJob, ScheduledQuestion, SummaryGenerationJob,
+};
 use ulid::Ulid;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -37,6 +41,11 @@ pub trait JobQueue: Send + Sync {
         &mut self,
         job_query: JobQuery,
     ) -> Result<Option<TaskResult<AppJobResult>>, String>;
+
+    fn wait_for_single(
+        &mut self,
+        job_query: JobQuery,
+    ) -> BoxStream<'static, Result<TaskResult<AppJobResult>, String>>;
 }
 
 #[derive(Clone, Debug)]
@@ -46,6 +55,7 @@ pub enum AppJob {
 }
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize, ToSchema)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum AppJobResult {
     QuestionGeneration(Vec<ScheduledQuestion>),
     SummaryGeneration(Uuid),
@@ -53,15 +63,9 @@ pub enum AppJobResult {
 
 #[derive(Deserialize, IntoParams)]
 pub struct JobQuery {
-    pub job_type: JobType,
+    pub job_type: AvailableWorkers,
     #[param(value_type = String, example = "01ARZ3NDEKTSV4RRFFQ69G5FAV")]
     pub job_id: ulid::Ulid,
-}
-
-#[derive(Deserialize, ToSchema)]
-pub enum JobType {
-    SummaryGenerationJob,
-    QuestionGenerationJob,
 }
 
 #[async_trait]
@@ -71,14 +75,20 @@ impl JobQueue for PostgresJobQueue {
 
         match job {
             AppJob::SummaryGenerationJob(job) => {
-                let task = TaskBuilder::new(job).task_id(id.clone()).build();
+                let task = TaskBuilder::new(job)
+                    .task_id(id.clone())
+                    .max_attempts(1)
+                    .build();
                 self.summary_generation_job
                     .push_task(task)
                     .await
                     .map_err(|e| e.to_string())?;
             }
             AppJob::QuestionGenerationJob(job) => {
-                let task = TaskBuilder::new(job).task_id(id.clone()).build();
+                let task = TaskBuilder::new(job)
+                    .task_id(id.clone())
+                    .max_attempts(1)
+                    .build();
                 self.question_generation_job
                     .push_task(task)
                     .await
@@ -96,7 +106,7 @@ impl JobQueue for PostgresJobQueue {
         let id = TaskId::from_ulid(job_query.job_id);
 
         match job_query.job_type {
-            JobType::QuestionGenerationJob => {
+            AvailableWorkers::QuestionGeneration => {
                 let results: Vec<TaskResult<Vec<ScheduledQuestion>>> = self
                     .question_generation_job
                     .check_status(vec![id])
@@ -111,7 +121,7 @@ impl JobQueue for PostgresJobQueue {
                 }))
             }
 
-            JobType::SummaryGenerationJob => {
+            AvailableWorkers::SummaryGeneration => {
                 let results: Vec<TaskResult<Uuid>> = self
                     .summary_generation_job
                     .check_status(vec![id])
@@ -125,6 +135,44 @@ impl JobQueue for PostgresJobQueue {
                     result: s.result.map(AppJobResult::SummaryGeneration),
                 }))
             }
+        }
+    }
+    fn wait_for_single(
+        &mut self,
+        job_query: JobQuery,
+    ) -> BoxStream<'static, Result<TaskResult<AppJobResult>, String>> {
+        let id = TaskId::from_ulid(job_query.job_id);
+
+        match job_query.job_type {
+            AvailableWorkers::QuestionGeneration => self
+                .question_generation_job
+                .wait_for_single(id)
+                .map(|result| {
+                    result
+                        .map(|s| TaskResult {
+                            task_id: s.task_id,
+                            attempt: s.attempt,
+                            status: s.status,
+                            result: s.result.map(AppJobResult::QuestionGeneration),
+                        })
+                        .map_err(|e| e.to_string())
+                })
+                .boxed(),
+
+            AvailableWorkers::SummaryGeneration => self
+                .summary_generation_job
+                .wait_for_single(id)
+                .map(|result| {
+                    result
+                        .map(|s| TaskResult {
+                            task_id: s.task_id,
+                            attempt: s.attempt,
+                            status: s.status,
+                            result: s.result.map(AppJobResult::SummaryGeneration),
+                        })
+                        .map_err(|e| e.to_string())
+                })
+                .boxed(),
         }
     }
 }

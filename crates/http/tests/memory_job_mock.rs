@@ -6,6 +6,7 @@ use apalis_core::{
     task::{Task, builder::TaskBuilder, task_id::TaskId},
 };
 use async_trait::async_trait;
+use futures_util::stream::BoxStream;
 use inker_http::apalis_config::{AppJob, AppJobResult, JobQuery, JobQueue};
 use tokio::sync::Mutex;
 use ulid::Ulid;
@@ -210,5 +211,12 @@ impl JobQueue for MemoryJobQueue {
         } else {
             Ok(None)
         }
+    }
+
+    fn wait_for_single(
+        &mut self,
+        _job_query: JobQuery,
+    ) -> BoxStream<'static, Result<TaskResult<AppJobResult>, String>> {
+        todo!()
     }
 }

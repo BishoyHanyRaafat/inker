@@ -12,8 +12,11 @@ path = "src/lib.rs"
 name = "http"
 path = "src/main.rs"
 
+[[test]]
+name = "tests"
+path = "tests/mod.rs"
+
 [dependencies]
-agentic-pipeline.workspace = true
 argon2.workspace = true
 async-trait.workspace = true
 axum.workspace = true
@@ -63,8 +66,3 @@ cargo-husky = { version = "1", features = [
   "run-cargo-fmt",
 ] }
 serde_json.workspace = true
-
-[[test]]
-name = "tests"
-path = "tests/mod.rs"
-

@@ -9,6 +9,8 @@ export type Auth = {
   refresh_token: Token;
 };
 
+export type AvailableWorkers = 'summary_generation' | 'question_generation';
+
 export type ClozeQuestion = {
   answers: Array<string>;
   text: string;
@@ -131,6 +133,22 @@ export type ResponseString = {
 /**
  * Standard API Response
  */
+export type ResponseTaskResponse = {
+  data?: {
+    task_id: string;
+    worker: AvailableWorkers;
+  };
+  debug?: string | null;
+  errors?: {
+    [key: string]: Array<string>;
+  };
+  message: string;
+  redirect_to?: string | null;
+};
+
+/**
+ * Standard API Response
+ */
 export type ResponseVecNote = {
   data?: Array<{
     archived: boolean;
@@ -188,6 +206,11 @@ export type SeededUser = {
   email: string;
   password: string;
   username: string;
+};
+
+export type TaskResponse = {
+  task_id: string;
+  worker: AvailableWorkers;
 };
 
 export type Token = {
@@ -469,29 +492,26 @@ export type YtQuestionHandlerData = {
 
 export type YtQuestionHandlerErrors = {
   /**
-   * Invalid YouTube URL
+   * Question generation task enqueue failed
    */
-  400: unknown;
-  /**
-   * Unable to retrieve YouTube captions
-   */
-  422: unknown;
-  /**
-   * Question generation failed
-   */
-  500: unknown;
+  500: ResponseString;
 };
+
+export type YtQuestionHandlerError = YtQuestionHandlerErrors[keyof YtQuestionHandlerErrors];
 
 export type YtQuestionHandlerResponses = {
   /**
-   * Successfully generated timestamped questions
+   * Successfully queued question generation task
    */
-  200: YouTubeQuestionsResponse;
+  200: ResponseTaskResponse;
 };
 
 export type YtQuestionHandlerResponse = YtQuestionHandlerResponses[keyof YtQuestionHandlerResponses];
 
 export type YtSummaryHandlerData = {
+  /**
+   * YouTube video URL
+   */
   body: YouTubeQuestionsRequest;
   path?: never;
   query?: never;
@@ -500,24 +520,18 @@ export type YtSummaryHandlerData = {
 
 export type YtSummaryHandlerErrors = {
   /**
-   * YouTube video not found
+   * Summary generation task enqueue failed
    */
-  404: unknown;
-  /**
-   * Unable to retrieve YouTube captions
-   */
-  422: unknown;
-  /**
-   * Internal server error
-   */
-  500: unknown;
+  500: ResponseString;
 };
+
+export type YtSummaryHandlerError = YtSummaryHandlerErrors[keyof YtSummaryHandlerErrors];
 
 export type YtSummaryHandlerResponses = {
   /**
-   * YouTube summary generated and saved successfully
+   * Successfully queued summary generation task
    */
-  200: ResponseNote;
+  200: ResponseTaskResponse;
 };
 
 export type YtSummaryHandlerResponse = YtSummaryHandlerResponses[keyof YtSummaryHandlerResponses];

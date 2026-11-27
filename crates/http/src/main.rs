@@ -112,9 +112,8 @@ async fn main() {
     tracing_subscriber::registry()
         .with(tracing_subscriber::fmt::layer())
         .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                "http=info,http::debug=info,agentic_pipeline=info,rig=info".into()
-            }),
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "http=info,http::debug=info".into()),
         )
         .init();
     let yaml_content = fs::read_to_string("resources/user_agent_regexes.yaml")

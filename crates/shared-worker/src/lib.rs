@@ -1,7 +1,6 @@
-use std::fmt;
-
 use agentic_pipeline::SectionQuestions;
 use serde::{Deserialize, Serialize};
+use strum::{Display, EnumString};
 use thiserror::Error;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -54,17 +53,10 @@ pub enum YoutubeError {
     SummaryGenerationFailed,
 }
 
-pub enum Workers {
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Display, EnumString, utoipa::ToSchema)]
+#[strum(serialize_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum AvailableWorkers {
     SummaryGeneration,
     QuestionGeneration,
-}
-
-impl fmt::Display for Workers {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Self::SummaryGeneration => write!(f, "summary_generation")?,
-            Self::QuestionGeneration => write!(f, "question_generation")?,
-        };
-        Ok(())
-    }
 }

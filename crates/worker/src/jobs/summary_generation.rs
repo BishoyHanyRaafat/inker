@@ -4,6 +4,15 @@ use shared_worker::{SummaryGenerationJob, YoutubeError};
 
 use crate::{app_state::State, jobs::question_generation::extract_video_id};
 
+// TODO: Transform to a workflow introducing caches
+// Caches to
+// 1. youtube transcript
+// 2. Extractor
+// 3. Summarized
+// 4. Questioned
+// Also:
+// Migrate to repo interface
+// rewrite the frontend
 pub async fn generate_summary(
     job: SummaryGenerationJob,
     app_state: State,

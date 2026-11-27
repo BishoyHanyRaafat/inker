@@ -1,5 +1,11 @@
 use apalis_core::backend::TaskResult;
-use axum::extract::{Query, State};
+use axum::{
+    extract::{Query, State},
+    response::sse::{Event, KeepAlive, Sse},
+};
+use futures_util::{StreamExt, stream::Stream};
+use std::convert::Infallible;
+use ulid::{DecodeError, Ulid};
 
 use crate::{
     AppState,
@@ -37,8 +43,8 @@ impl From<apalis_core::task::status::Status> for JobStatus {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct JobTaskResult {
-    #[schema(example = "01ARZ3NDEKTSV4RRFFQ69G5FAV")]
-    pub task_id: String,
+    #[schema(value_type = String, example = "01ARZ3NDEKTSV4RRFFQ69G5FAV")]
+    pub task_id: Ulid,
     pub attempt: usize,
     pub status: JobStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,19 +53,21 @@ pub struct JobTaskResult {
     pub error: Option<String>,
 }
 
-impl From<TaskResult<AppJobResult>> for JobTaskResult {
-    fn from(task: TaskResult<AppJobResult>) -> Self {
+impl TryFrom<TaskResult<AppJobResult>> for JobTaskResult {
+    type Error = DecodeError;
+
+    fn try_from(task: TaskResult<AppJobResult>) -> Result<Self, DecodeError> {
         let (result, error) = match task.result {
             Ok(res) => (Some(res), None),
             Err(err) => (None, Some(err)),
         };
-        Self {
-            task_id: task.task_id.to_string(),
+        Ok(Self {
+            task_id: Ulid::from_string(&task.task_id.to_string())?,
             attempt: task.attempt,
             status: task.status.into(),
             result,
             error,
-        }
+        })
     }
 }
 
@@ -80,7 +88,7 @@ impl From<TaskResult<AppJobResult>> for JobTaskResult {
 )]
 #[axum::debug_handler]
 pub async fn get_job(
-    _claims: Claims,
+    // _claims: Claims,
     State(state): State<AppState>,
     Query(query): Query<JobQuery>,
 ) -> Result<ApiResponse<JobTaskResult>, AppError> {
@@ -94,7 +102,80 @@ pub async fn get_job(
 
     Ok(ApiResponse::success_response(
         axum::http::StatusCode::OK,
-        "Job Queue ",
-        JobTaskResult::from(job),
+        "Job retrieved successfully",
+        JobTaskResult::try_from(job)
+            .map_err(|e| BaseError::InternalServer.get_response().with_debug(e))?,
     ))
+}
+
+/// SSE for the job
+#[utoipa::path(
+    get,
+    path = "/api/v1/jobs",
+    tag = "notes",
+    security(
+        ("bearer" = [])
+    ),
+    params(JobQuery),
+    responses(
+        (
+            status = 200,
+            description = "Server-Sent Events stream.
+
+            Available events:
+
+            - job: Emitted when the job completes successfully.
+              Data: JobTaskResult (JSON).
+
+            - error: Emitted when the job fails.
+              Data: Error message (text).
+
+            Example:
+
+            event: job
+            data: {\"status\":\"completed\"}
+
+            event: error
+            data: Job failed
+
+            ",
+            content_type = "text/event-stream",
+            body = String
+        )
+    )
+)]
+#[axum::debug_handler]
+pub async fn sse(
+    _claims: Claims,
+    State(state): State<AppState>,
+    Query(query): Query<JobQuery>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let mut queue = state.queue_storage.lock().await;
+
+    let stream = queue
+        .wait_for_single(query)
+        .map(|result| Ok(create_job_event(result)));
+
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+fn create_job_event(result: Result<TaskResult<AppJobResult>, String>) -> Event {
+    match result {
+        Ok(job) => match JobTaskResult::try_from(job) {
+            Ok(job_result) => match Event::default().json_data(job_result) {
+                Ok(event) => event.event("job"),
+                Err(error) => {
+                    tracing::error!("Failed to serialize job event: {}", error);
+
+                    Event::default().event("error").data("Something went wrong")
+                }
+            },
+            Err(error) => {
+                tracing::error!("Failed to convert job result: {}", error);
+
+                Event::default().event("error").data("Something went wrong")
+            }
+        },
+        Err(error) => Event::default().event("error").data(error),
+    }
 }

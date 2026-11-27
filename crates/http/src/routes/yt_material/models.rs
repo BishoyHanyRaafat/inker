@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use shared_worker::ScheduledQuestion;
+use shared_worker::{AvailableWorkers, ScheduledQuestion};
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct YouTubeQuestionsRequest {
@@ -16,12 +16,14 @@ pub struct YouTubeQuestionsResponse {
 pub struct TaskResponse {
     #[schema(example = "01ARZ3NDEKTSV4RRFFQ69G5FAV")]
     pub task_id: String,
+    pub worker: AvailableWorkers,
 }
 
 impl TaskResponse {
-    pub fn new(task_id: impl ToString) -> Self {
+    pub fn new(task_id: impl ToString, worker: AvailableWorkers) -> Self {
         Self {
             task_id: task_id.to_string(),
+            worker,
         }
     }
 }

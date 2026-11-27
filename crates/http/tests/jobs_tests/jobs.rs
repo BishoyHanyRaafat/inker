@@ -1,3 +1,4 @@
+use shared_worker::AvailableWorkers;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -131,7 +132,8 @@ async fn test_get_job_lifecycle_e2e() {
     // 2. Query initial status (Pending)
     let query_response = server
         .get(&format!(
-            "/api/v1/jobs?job_type=QuestionGenerationJob&job_id={task_id}"
+            "/api/v1/jobs?job_type={}&job_id={task_id}",
+            AvailableWorkers::SummaryGeneration
         ))
         .authorization_bearer(&token)
         .await;
@@ -152,7 +154,8 @@ async fn test_get_job_lifecycle_e2e() {
     // 4. Query status after completion (Done)
     let done_response = server
         .get(&format!(
-            "/api/v1/jobs?job_type=QuestionGenerationJob&job_id={task_id}"
+            "/api/v1/jobs?job_type={}&job_id={task_id}",
+            AvailableWorkers::QuestionGeneration
         ))
         .authorization_bearer(&token)
         .await;
@@ -160,7 +163,11 @@ async fn test_get_job_lifecycle_e2e() {
     let done_body = assert_status_json(done_response, StatusCode::OK);
     assert_eq!(done_body["data"]["task_id"], task_id);
     assert_eq!(done_body["data"]["status"], "Done");
-    assert!(done_body["data"]["result"]["QuestionGeneration"].is_array());
+    assert_eq!(
+        done_body["data"]["result"]["type"].as_str().unwrap(),
+        "question_generation"
+    );
+    assert!(done_body["data"]["result"]["data"].is_array());
 }
 
 #[tokio::test]
@@ -195,7 +202,8 @@ async fn test_get_job_failed_lifecycle() {
     // 3. Query status
     let response = server
         .get(&format!(
-            "/api/v1/jobs?job_type=SummaryGenerationJob&job_id={task_id}"
+            "/api/v1/jobs?job_type={}&job_id={task_id}",
+            AvailableWorkers::SummaryGeneration
         ))
         .authorization_bearer(&token)
         .await;
@@ -215,7 +223,8 @@ async fn test_get_job_not_found_returns_404() {
 
     let response = server
         .get(&format!(
-            "/api/v1/jobs?job_type=QuestionGenerationJob&job_id={missing_ulid}"
+            "/api/v1/jobs?job_type={}&job_id={missing_ulid}",
+            AvailableWorkers::QuestionGeneration
         ))
         .authorization_bearer(token)
         .await;

@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 agentic-pipeline.workspace = true
 serde.workspace = true
+strum = { version = "0.27", features = ["derive"] }
 thiserror.workspace = true
 utoipa.workspace = true
 uuid.workspace = true

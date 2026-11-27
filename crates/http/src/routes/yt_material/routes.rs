@@ -1,5 +1,5 @@
 use axum::{Json, extract::State};
-use shared_worker::{QuestionGenerationJob, SummaryGenerationJob};
+use shared_worker::{AvailableWorkers, QuestionGenerationJob, SummaryGenerationJob};
 
 use crate::{
     AppState,
@@ -53,7 +53,7 @@ pub async fn yt_question_handler(
     Ok(ApiResponse::success_response(
         axum::http::StatusCode::OK,
         "Question generation task queued successfully",
-        TaskResponse::new(task_id),
+        TaskResponse::new(task_id, AvailableWorkers::QuestionGeneration),
     ))
 }
 
@@ -100,6 +100,6 @@ pub async fn yt_summary_handler(
     Ok(ApiResponse::success_response(
         axum::http::StatusCode::OK,
         "Summary generation task queued successfully",
-        TaskResponse::new(task_id),
+        TaskResponse::new(task_id, AvailableWorkers::SummaryGeneration),
     ))
 }

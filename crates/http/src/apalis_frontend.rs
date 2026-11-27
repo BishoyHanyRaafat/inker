@@ -11,7 +11,7 @@ use axum::{
 };
 use include_dir::{Dir, include_dir};
 use reqwest::StatusCode;
-use shared_worker::Workers;
+use shared_worker::AvailableWorkers;
 
 use crate::apalis_config::PostgresJobQueue;
 
@@ -73,11 +73,11 @@ pub fn router(backend: PostgresJobQueue) -> Router {
 
     let apalis_api = ApiBuilder::new(Router::new())
         .register(
-            &Workers::QuestionGeneration.to_string(),
+            &AvailableWorkers::QuestionGeneration.to_string(),
             backend.clone().question_generation_job(),
         )
         .register(
-            &Workers::SummaryGeneration.to_string(),
+            &AvailableWorkers::SummaryGeneration.to_string(),
             backend.summary_generation_job(),
         )
         .build();
