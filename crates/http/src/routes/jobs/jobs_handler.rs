@@ -5,6 +5,7 @@ use axum::{
 };
 use futures_util::{StreamExt, stream::Stream};
 use std::convert::Infallible;
+use tracing::instrument;
 use ulid::{DecodeError, Ulid};
 
 use crate::{
@@ -100,6 +101,7 @@ impl TryFrom<TaskResult<AppJobResult>> for JobTaskResult {
         (status = 500, description = "Internal server error", body = ApiResponse<String>),
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn get_job(
     // _claims: Claims,
@@ -158,6 +160,7 @@ pub async fn get_job(
         )
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn sse(
     _claims: Claims,

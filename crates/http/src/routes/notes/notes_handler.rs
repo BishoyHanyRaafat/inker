@@ -9,10 +9,8 @@ use crate::{
 };
 use axum::Json;
 use axum::extract::{Path, State};
-use sea_orm::{
-    ActiveValue::{NotSet, Set},
-    prelude::*,
-};
+use sea_orm::ActiveValue::{NotSet, Set};
+use tracing::instrument;
 use uuid::Uuid;
 
 // Validation constants
@@ -76,16 +74,16 @@ fn validate_version(version: String) -> Result<(), AppError> {
     )
 )]
 #[axum::debug_handler]
+#[instrument]
 pub async fn get_notes(
     State(app_state): State<AppState>,
     claims: Claims,
 ) -> Result<ApiResponse<Vec<Note>>, AppError> {
-    let entities = entities::note::Entity::find()
-        .filter(entities::note::Column::UserId.eq(claims.user_id))
-        .all(&app_state.db)
+    let entities = app_state
+        .db
+        .get_notes(claims.user_id)
         .await
-        .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
-
+        .map_err(AppError::from)?;
     Ok(ApiResponse::success_response(
         axum::http::StatusCode::OK,
         "All notes retrieved successfully",
@@ -117,18 +115,18 @@ pub async fn get_notes(
         (status = 500, description = "Internal server error", body = ApiResponse<String>),
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn get_note_by_id(
     State(app_state): State<AppState>,
     claims: Claims,
     Path(id): Path<Uuid>,
 ) -> Result<ApiResponse<Note>, AppError> {
-    let entity = entities::note::Entity::find()
-        .filter(entities::note::Column::Id.eq(id))
-        .filter(entities::note::Column::UserId.eq(claims.user_id))
-        .one(&app_state.db)
+    let entity = app_state
+        .db
+        .get_note(id, claims.user_id)
         .await
-        .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?
+        .map_err(AppError::from)?
         .ok_or_else(|| BaseError::NotFound.get_response())?;
 
     Ok(ApiResponse::success_response(
@@ -156,6 +154,7 @@ pub async fn get_note_by_id(
         (status = 500, description = "Internal server error", body = ApiResponse<String>),
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn create_note(
     claims: Claims,
@@ -177,10 +176,12 @@ pub async fn create_note(
         coverage_notes: Set(note.coverage_notes.map(Into::into)),
         learning_objectives: Set(note.learning_objectives.map(Into::into)),
         ..Default::default()
-    }
-    .insert(&app_state.db)
-    .await
-    .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
+    };
+    let inserted_note = app_state
+        .db
+        .create_note(inserted_note)
+        .await
+        .map_err(AppError::from)?;
 
     Ok(ApiResponse::success_response(
         axum::http::StatusCode::CREATED,
@@ -211,6 +212,7 @@ pub async fn create_note(
         (status = 500, description = "Internal server error", body = ApiResponse<String>),
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn patch_note(
     claims: Claims,
@@ -228,17 +230,12 @@ pub async fn patch_note(
         validate_title(title)?;
     }
 
-    // Fetch note content and its associated note
-    let fetched_note = entities::note::Entity::find()
-        .filter(entities::note::Column::Id.eq(note_id))
-        .one(&app_state.db)
+    let _fetched_note = app_state
+        .db
+        .get_note(note_id, claims.user_id)
         .await
-        .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?
+        .map_err(AppError::from)?
         .ok_or_else(|| BaseError::NotFound.get_response())?;
-
-    if fetched_note.user_id != claims.user_id {
-        return Err(BaseError::NotFound.get_response());
-    }
 
     // Update content
     let updated = entities::note::ActiveModel {
@@ -249,10 +246,12 @@ pub async fn patch_note(
         pinned: note.pinned.map_or(NotSet, Set),
         archived: note.archived.map_or(NotSet, Set),
         ..Default::default()
-    }
-    .update(&app_state.db)
-    .await
-    .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
+    };
+    let updated = app_state
+        .db
+        .update_note(note_id, updated)
+        .await
+        .map_err(AppError::from)?;
 
     Ok(ApiResponse::success_response(
         axum::http::StatusCode::OK,

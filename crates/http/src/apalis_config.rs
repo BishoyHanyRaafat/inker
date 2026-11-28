@@ -61,7 +61,7 @@ pub enum AppJobResult {
     SummaryGeneration(Uuid),
 }
 
-#[derive(Deserialize, IntoParams)]
+#[derive(Deserialize, IntoParams, Debug)]
 pub struct JobQuery {
     pub job_type: AvailableWorkers,
     #[param(value_type = String, example = "01ARZ3NDEKTSV4RRFFQ69G5FAV")]

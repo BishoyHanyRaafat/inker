@@ -1,6 +1,6 @@
 use super::models::{Auth, OauthProfile};
 use super::security::{hash_password, verify_password};
-use crate::errors::{AppErrorTrait, BaseError};
+use crate::errors::AppErrorTrait;
 use crate::routes::extractors::DeviceExtractor;
 use crate::{
     AppState,
@@ -12,12 +12,9 @@ use entities::sea_orm_active_enums::{OauthProvider, TokenType};
 use entities::{password, user};
 use oauth2::basic::BasicTokenType;
 use oauth2::{EmptyExtraTokenFields, StandardTokenResponse, TokenResponse};
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, Set,
-    TransactionTrait,
-};
+use sea_orm::ActiveValue::Set;
 
-use entities::{prelude::*, refresh_tokens};
+use entities::refresh_tokens;
 
 pub trait PasswordAuthenticatable {
     fn verify(&self, raw: &str) -> Result<(), AppError>;
@@ -56,7 +53,9 @@ impl DatabaseInsertable for refresh_tokens::ActiveModel {
         self,
         state: &AppState,
     ) -> Result<refresh_tokens::Model, AppError> {
-        self.insert(&state.db)
+        state
+            .db
+            .insert_refresh_token(self)
             .await
             .map_err(|e| AuthError::TokenCreation.get_response().with_debug(e))
     }
@@ -95,12 +94,11 @@ pub async fn find_or_create_user(
 
     let email_to_lookup = profile.email.clone();
 
-    let optional_usr: Option<(user::Model, Option<entities::oauth2::Model>)> = User::find()
-        .filter(user::Column::Email.eq(email_to_lookup.clone()))
-        .find_also_related(entities::oauth2::Entity)
-        .one(&state.db)
+    let optional_usr = state
+        .db
+        .find_oauth_user(&email_to_lookup)
         .await
-        .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
+        .map_err(AppError::from)?;
 
     match optional_usr {
         Some((usr, Some(acc))) => {
@@ -129,13 +127,7 @@ pub async fn find_or_create_user(
                 email: Set(profile.email.clone()),
                 ..Default::default()
             };
-            let txn: DatabaseTransaction = state.db.begin().await?;
-            let inserted_user = usr
-                .insert(&txn)
-                .await
-                .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
             let oauth = entities::oauth2::ActiveModel {
-                user_id: Set(inserted_user.id),
                 oauth_provider: Set(provider),
                 provider_user_id: Set(profile.id.clone()),
                 access_token: Set(access_token.to_owned()),
@@ -145,13 +137,11 @@ pub async fn find_or_create_user(
                 oauth_type: Set(token_type),
                 ..Default::default()
             };
-            oauth
-                .insert(&txn)
+            let inserted_user = state
+                .db
+                .create_oauth_user(usr, oauth)
                 .await
-                .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
-            txn.commit()
-                .await
-                .map_err(|e| BaseError::DatabaseError.get_response().with_debug(e))?;
+                .map_err(AppError::from)?;
             Ok(inserted_user)
         }
     }

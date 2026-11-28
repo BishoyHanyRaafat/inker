@@ -1,7 +1,14 @@
 use axum::Router;
+use axum::http;
+
+use opentelemetry::KeyValue;
+use opentelemetry::trace::TraceContextExt;
 use regex::Regex;
+use reqwest::header::CONTENT_TYPE;
 use std::collections::HashMap;
+use tower_http::trace::OnResponse;
 use tracing::info;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 pub fn print_routes(app: &Router) {
     let debug_str = format!("{:?}", app);
@@ -61,5 +68,52 @@ pub fn print_routes(app: &Router) {
         };
 
         info!(target: "http::Route", "{} [{}]", padded_path, methods_display);
+    }
+}
+
+#[derive(Clone)]
+pub struct OnResponseLogger;
+
+impl<B> OnResponse<B> for OnResponseLogger
+where
+    B: Send + 'static,
+{
+    fn on_response(
+        self,
+        response: &http::Response<B>,
+        latency: std::time::Duration,
+        span: &tracing::Span,
+    ) {
+        let context = span.context();
+        let otel_span = context.span();
+
+        let headers = response.headers();
+
+        // Skip body collection for SSE
+        let is_sse = headers
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/event-stream"));
+
+        let status = response.status().as_u16();
+
+        // Record response headers
+        otel_span.set_attribute(KeyValue::new(
+            "http.response.headers",
+            format!("{:?}", headers),
+        ));
+
+        span.record("http.response.status_code", i64::from(status));
+        span.record("otel.status_code", "OK");
+
+        if is_sse {
+            tracing::debug!("Skipping response body tracing for SSE");
+        }
+
+        tracing::info!(
+            latency = %latency.as_millis(),
+            status = %status,
+            "response"
+        );
     }
 }

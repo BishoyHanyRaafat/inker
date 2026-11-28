@@ -192,7 +192,7 @@ async fn test_generate_questions_rejects_invalid_url() {
     let db = MockDatabase::new(DatabaseBackend::Postgres).into_connection();
     let app_state = Data::new(Arc::new(AppState {
         youtube_captions: YouTubeCaptions::new().unwrap(),
-        db,
+        db: db.into(),
     }));
 
     let job = QuestionGenerationJob {
@@ -211,7 +211,7 @@ async fn test_generate_summary_rejects_invalid_url() {
     let db = MockDatabase::new(DatabaseBackend::Postgres).into_connection();
     let app_state = Data::new(Arc::new(AppState {
         youtube_captions: YouTubeCaptions::new().unwrap(),
-        db,
+        db: db.into(),
     }));
 
     let job = SummaryGenerationJob {

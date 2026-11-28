@@ -90,7 +90,6 @@ impl TestAppStateBuilder {
             self.ua_parser.unwrap_or_else(create_test_ua_parser),
             self.providers.unwrap_or_else(create_test_providers),
             self.http_client.unwrap_or_default(),
-            yt_processing::YouTubeCaptions::new().unwrap(),
             self.queue_storage
                 .unwrap_or_else(|| Arc::new(Mutex::new(MemoryJobQueue::default()))),
         )

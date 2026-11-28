@@ -12,14 +12,9 @@ use axum::response::IntoResponse;
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use chrono::Utc;
-use entities::{password, prelude::*};
-use entities::{refresh_tokens, user};
-use sea_orm::prelude::Expr;
-use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseTransaction, EntityTrait, ExprTrait, QueryFilter, Set,
-    TransactionTrait,
-};
+use entities::{password, refresh_tokens};
 use time::Duration as CookieDuration;
+use tracing::instrument;
 use uuid::Uuid;
 
 use crate::config::DEBUG;
@@ -55,6 +50,7 @@ fn with_access_token_cookie(jar: CookieJar, token: &str, expires_at: i64) -> Coo
         (status = 401, description = "Authentication failed", body = ApiResponse<String>),
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn login(
     State(state): State<AppState>,
@@ -67,10 +63,9 @@ pub async fn login(
     }
 
     let user_email = payload.email.to_lowercase().clone();
-    let (user, pass): (user::Model, Option<password::Model>) = User::find()
-        .filter(user::Column::Email.eq(user_email))
-        .find_also_related(password::Entity)
-        .one(&state.db)
+    let (user, pass) = state
+        .db
+        .find_user_with_password(&user_email)
         .await?
         .ok_or_else(|| AuthError::WrongCredentials.get_response())?;
 
@@ -104,6 +99,7 @@ pub async fn login(
         (status = 400, description = "Invalid input or user already exists", body = ApiResponse<String>),
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn signup(
     State(state): State<AppState>,
@@ -114,13 +110,9 @@ pub async fn signup(
     let email_to_check = payload.email.to_lowercase().clone();
     let username_to_check = payload.username.clone();
 
-    let existing_user = User::find()
-        .filter(
-            Expr::col(user::Column::Email)
-                .eq(email_to_check.clone())
-                .or(Expr::col(user::Column::Username).eq(username_to_check.clone())),
-        )
-        .one(&state.db)
+    let existing_user = state
+        .db
+        .find_user_by_email_or_username(&email_to_check, &username_to_check)
         .await?;
 
     if let Some(usr) = existing_user {
@@ -134,27 +126,10 @@ pub async fn signup(
     validate_user_payload(&payload.email, &payload.username, &payload.password)?;
 
     let hashed = password::Model::hash(&payload.password)?;
-    let user_am = user::ActiveModel {
-        username: Set(payload.username),
-        email: Set(payload.email.to_lowercase()),
-        ..Default::default()
-    };
-
-    let txn: DatabaseTransaction = state.db.begin().await?;
-
-    // Insert user
-    let inserted_user = user_am.insert(&txn).await?;
-
-    // Insert password
-    let pass_am = password::ActiveModel {
-        user_id: Set(inserted_user.id),
-        content: Set(hashed),
-        ..Default::default()
-    };
-    pass_am.insert(&txn).await?;
-
-    // Commit transaction
-    txn.commit().await?;
+    let inserted_user = state
+        .db
+        .create_password_user(payload.username, payload.email.to_lowercase(), hashed)
+        .await?;
 
     let (access_token, ref_token) = inserted_user.generate_tokens(user_device_info)?;
     ref_token.insert_refresh_token(&state).await?;
@@ -194,17 +169,15 @@ pub async fn refreshtoken(
     let old_token_uuid = Uuid::parse_str(&refresh_token_str)
         .map_err(|e| AuthError::InvalidToken.get_response().with_debug(e))?;
 
-    let old_ref_token: refresh_tokens::Model = RefreshTokens::find()
-        .filter(refresh_tokens::Column::Id.eq(old_token_uuid))
-        .one(&state.db)
+    let old_ref_token: refresh_tokens::Model = state
+        .db
+        .get_refresh_token(old_token_uuid)
         .await?
         .ok_or_else(|| AuthError::InvalidToken.get_response())?;
 
     if old_ref_token.expires_at < Utc::now().naive_utc() {
         // Delete expired token for cleanup
-        RefreshTokens::delete_by_id(old_token_uuid)
-            .exec(&state.db)
-            .await?;
+        state.db.delete_refresh_token(old_token_uuid).await?;
         return Err(AuthError::ExpirationError.get_response());
     }
 
@@ -214,8 +187,9 @@ pub async fn refreshtoken(
             .with_debug("Device type is not the same in the refresh token".to_string()));
     }
 
-    let existing_user: user::Model = User::find_by_id(old_ref_token.user_id)
-        .one(&state.db)
+    let existing_user = state
+        .db
+        .find_user(old_ref_token.user_id)
         .await?
         .ok_or_else(|| AuthError::WrongCredentials.get_response())?;
 
@@ -228,18 +202,10 @@ pub async fn refreshtoken(
     .map_err(|_| AuthError::TokenCreation.get_response())?;
 
     // Use a transaction to ensure atomicity: delete old token + insert new token
-    let txn: DatabaseTransaction = state.db.begin().await?;
-
-    // Delete the old refresh token (invalidate it)
-    RefreshTokens::delete_by_id(old_token_uuid)
-        .exec(&txn)
+    state
+        .db
+        .rotate_refresh_token(old_token_uuid, new_ref_token)
         .await?;
-
-    // Insert the new refresh token
-    new_ref_token.insert(&txn).await?;
-
-    // Commit the transaction
-    txn.commit().await?;
 
     let jar = with_access_token_cookie(
         jar,

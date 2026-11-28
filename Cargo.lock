@@ -6912,8 +6912,10 @@ dependencies = [
 name = "repository"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "entities",
  "sea-orm",
+ "tokio",
  "uuid",
 ]
 

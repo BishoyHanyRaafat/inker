@@ -26,7 +26,7 @@ pub static KEYS: LazyLock<Keys> = LazyLock::new(|| {
 //     pub user_id: Uuid,
 // }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema, Debug)]
 pub struct SeededUser {
     #[schema(example = "johndoe")]
     pub username: String,
@@ -36,7 +36,7 @@ pub struct SeededUser {
     pub password: String,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema, Debug)]
 pub struct LoginUser {
     #[schema(example = "john@example.com")]
     pub email: String,
@@ -44,23 +44,23 @@ pub struct LoginUser {
     pub password: String,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, Serialize, ToSchema, Debug)]
 pub struct Auth {
     pub refresh_token: Token,
     pub access_token: Token,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema, Debug)]
 pub struct ProviderPath {
     #[schema(example = "google")]
     pub provider: OauthProvider,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema, Debug)]
 pub struct ProviderQuery {
     pub redirect: Option<String>,
 }
-#[derive(Deserialize, Serialize, Clone, ToSchema)]
+#[derive(Deserialize, Serialize, Clone, ToSchema, Debug)]
 pub struct Token {
     #[schema(example = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...")]
     pub token: String,

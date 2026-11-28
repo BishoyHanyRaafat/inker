@@ -1,26 +1,25 @@
 #![allow(clippy::result_large_err)]
 use apalis_postgres::{PgPool, PostgresStorage};
 use axum::Router;
-use axum::body::Body;
-use axum::http::{HeaderValue, Request, StatusCode};
-use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::http::{HeaderValue, StatusCode};
+use axum_otel::{AxumOtelOnFailure, AxumOtelSpanCreator, Level};
 use dotenvy::dotenv;
-use http_body_util::BodyExt;
 use inker_http::apalis_config::PostgresJobQueue;
+use repository::Repository;
 use reqwest::Method;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
-use sea_orm::{Database, DatabaseConnection};
 use std::fs;
 use std::{env, sync::Arc};
 use tokio::sync::Mutex;
 use tower_http::cors::CorsLayer;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use tower_http::trace::TraceLayer;
 use user_agent_parser::UserAgentParser;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::config::DEBUG;
+use crate::logger::OnResponseLogger;
+use crate::otel::init_tracing;
 use crate::responses::ApiResponse;
 pub use inker_http::OAuthProviderInfo;
 use inker_http::{AppState, Providers, apalis_config};
@@ -28,76 +27,11 @@ use inker_http::{AppState, Providers, apalis_config};
 mod apalis_frontend;
 mod config;
 mod errors;
+mod logger;
 mod openapi;
-mod printer;
+mod otel;
 mod responses;
 mod routes;
-
-/// Debug middleware that logs request method/uri and response body (only in DEBUG mode)
-async fn debug_logger(request: Request<Body>, next: Next) -> Response {
-    let method = request.method().clone();
-    let uri = request.uri().clone();
-
-    let response = next.run(request).await;
-
-    if *DEBUG {
-        let (parts, body) = response.into_parts();
-        let bytes = body
-            .collect()
-            .await
-            .map(|b| b.to_bytes())
-            .unwrap_or_default();
-
-        let content_type = parts
-            .headers
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-
-        // Only log bodies that are likely text; never try to print binary (e.g. PNG).
-        // Also avoid slicing strings by byte offsets (can panic on UTF-8 boundaries).
-        let formatted_body = if content_type.starts_with("application/json") {
-            let body_str = String::from_utf8_lossy(&bytes);
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(&body_str) {
-                serde_json::to_string_pretty(&json).unwrap_or_else(|_| body_str.to_string())
-            } else {
-                body_str.to_string()
-            }
-        } else if content_type.starts_with("text/")
-            || content_type.starts_with("application/javascript")
-            || content_type.starts_with("application/xml")
-        {
-            let body_str = String::from_utf8_lossy(&bytes);
-            const MAX_CHARS: usize = 50;
-            let preview: String = body_str.chars().take(MAX_CHARS).collect();
-            if body_str.chars().count() > MAX_CHARS {
-                format!("{preview}... [truncated]")
-            } else {
-                preview
-            }
-        } else {
-            // Binary/unknown content: log only metadata.
-            let ct = if content_type.is_empty() {
-                "<unknown>"
-            } else {
-                content_type
-            };
-            format!("[body omitted: content-type={ct}, bytes={}]", bytes.len())
-        };
-
-        tracing::info!(target: "http::debug",
-            "\n[{}] {} -> {} {}",
-            method.to_string(),
-            uri.to_string(),
-            parts.status.to_string(),
-            formatted_body.to_string()
-        );
-
-        Response::from_parts(parts, Body::from(bytes))
-    } else {
-        response
-    }
-}
 
 #[tokio::main]
 async fn main() {
@@ -109,17 +43,11 @@ async fn main() {
     dotenv().ok();
 
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
-    tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer())
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "http=info,http::debug=info".into()),
-        )
-        .init();
+    let tracer_provider = init_tracing();
     let yaml_content = fs::read_to_string("resources/user_agent_regexes.yaml")
         .expect("Failed to read user agent regexes file");
     let ua_parser = Arc::new(UserAgentParser::from_str(yaml_content).unwrap());
-    let db: DatabaseConnection = Database::connect(database_url.clone())
+    let db = Repository::connect(&database_url)
         .await
         .expect("Couldn't connect to the database");
     let pool = PgPool::connect(database_url.as_str())
@@ -134,7 +62,6 @@ async fn main() {
         ua_parser,
         Providers::default(),
         reqwest::Client::new(),
-        yt_processing::YouTubeCaptions::new().unwrap(),
         Arc::new(Mutex::new(backend.clone())),
     );
     let default_route = Router::new();
@@ -174,8 +101,14 @@ async fn main() {
         .allow_headers([CONTENT_TYPE, AUTHORIZATION])
         .allow_credentials(true);
 
-    let app_layer = app.layer(middleware::from_fn(debug_logger)).layer(cors);
-    printer::print_routes(&app_layer);
+    let app_layer = app.layer(cors).layer(
+        TraceLayer::new_for_http()
+            .make_span_with(AxumOtelSpanCreator::new().level(Level::INFO))
+            .on_response(OnResponseLogger)
+            .on_failure(AxumOtelOnFailure::new()),
+    );
+
+    logger::print_routes(&app_layer);
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
     // Use into_make_service_with_connect_info to enable IP-based rate limiting
@@ -185,4 +118,6 @@ async fn main() {
     )
     .await
     .unwrap();
+
+    let _ = tracer_provider.shutdown();
 }

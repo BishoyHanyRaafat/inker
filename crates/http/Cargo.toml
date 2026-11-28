@@ -25,6 +25,7 @@ axum-macros.workspace = true
 chrono.workspace = true
 dotenvy.workspace = true
 entities.workspace = true
+repository.workspace = true
 http-body-util.workspace = true
 jsonwebtoken.workspace = true
 oauth2.workspace = true
@@ -45,16 +46,20 @@ user-agent-parser.workspace = true
 utoipa.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
-yt-processing.workspace = true
 
 apalis.workspace = true
 apalis-board.workspace = true
 apalis-core.workspace = true
 apalis-postgres.workspace = true
+axum-otel.workspace = true
 futures-util = "0.3"
 include_dir = "0.7"
+opentelemetry.workspace = true
+opentelemetry-otlp.workspace = true
+opentelemetry_sdk.workspace = true
 shared-worker.workspace = true
 tower_governor = "0.8"
+tracing-opentelemetry.workspace = true
 ulid.workspace = true
 
 [dev-dependencies]

@@ -19,6 +19,7 @@ use user_agent_parser::UserAgentParser;
 
 use super::auth::models::{Claims, KEYS};
 
+#[derive(Debug)]
 pub struct DeviceExtractor {
     pub os: Option<String>,
     pub device_type: Option<String>,

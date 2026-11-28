@@ -1,6 +1,8 @@
 use agentic_pipeline::{AgenticPipeline, MaterialNote};
-use sea_orm::{ActiveModelTrait, ActiveValue::Set, sqlx::types::Uuid};
+use sea_orm::ActiveValue::Set;
 use shared_worker::{SummaryGenerationJob, YoutubeError};
+use tracing::instrument;
+use uuid::Uuid;
 
 use crate::{app_state::State, jobs::question_generation::extract_video_id};
 
@@ -13,6 +15,7 @@ use crate::{app_state::State, jobs::question_generation::extract_video_id};
 // Also:
 // Migrate to repo interface
 // rewrite the frontend
+#[instrument]
 pub async fn generate_summary(
     job: SummaryGenerationJob,
     app_state: State,
@@ -57,7 +60,7 @@ pub async fn generate_summary(
         learning_objectives,
     } = summary.into_summary();
 
-    entities::note::ActiveModel {
+    let note = entities::note::ActiveModel {
         user_id: Set(job.user_id),
         title: Set(title.trim().to_string()),
         content: Set(sections
@@ -71,9 +74,11 @@ pub async fn generate_summary(
         coverage_notes: Set(Some(coverage_notes.into())),
         learning_objectives: Set(Some(learning_objectives.into())),
         ..Default::default()
-    }
-    .insert(&app_state.db)
-    .await
-    .map_err(|_| YoutubeError::SummaryGenerationFailed)
-    .map(|s| s.id)
+    };
+    app_state
+        .db
+        .create_summary_note(note)
+        .await
+        .map_err(|_| YoutubeError::SummaryGenerationFailed)
+        .map(|s| s.id)
 }

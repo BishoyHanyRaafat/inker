@@ -1,5 +1,6 @@
 use axum::{Json, extract::State};
 use shared_worker::{AvailableWorkers, QuestionGenerationJob, SummaryGenerationJob};
+use tracing::instrument;
 
 use crate::{
     AppState,
@@ -35,6 +36,7 @@ use crate::{
         )
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn yt_question_handler(
     _claims: Claims,
@@ -81,6 +83,7 @@ pub async fn yt_question_handler(
         )
     )
 )]
+#[instrument]
 #[axum::debug_handler]
 pub async fn yt_summary_handler(
     claims: Claims,

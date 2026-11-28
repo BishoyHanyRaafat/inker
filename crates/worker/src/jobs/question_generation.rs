@@ -1,9 +1,11 @@
 use agentic_pipeline::{AgenticPipeline, SectionQuestions, pipeline::ExtractedConcept};
 use anyhow::Result;
 use shared_worker::{QuestionGenerationJob, ScheduledQuestion, YoutubeError};
+use tracing::instrument;
 
 use crate::app_state::State;
 
+#[instrument]
 pub async fn generate_questions(
     job: QuestionGenerationJob,
     app_state: State,

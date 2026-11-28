@@ -1,0 +1,14 @@
+[package]
+name = "repository"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+entities.workspace = true
+sea-orm.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+tokio.workspace = true

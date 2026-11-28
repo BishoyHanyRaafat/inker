@@ -1,8 +1,11 @@
 use super::config::DEBUG;
 use axum::response::{IntoResponse, Json};
+use opentelemetry::trace::TraceContextExt;
 use serde::Serialize;
 use std::{collections::HashMap, fmt::Debug};
+use tracing::Span;
 use tracing::trace;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 use utoipa::ToSchema;
 
 fn skip_in_production(opt: &Option<String>) -> bool {
@@ -81,14 +84,50 @@ impl<T: Serialize> IntoResponse for ApiResponse<T> {
     fn into_response(self) -> axum::response::Response {
         if let Some(ref data) = self.data {
             trace!(
-                "  Response data: {:?}",
+                "Response data: {:?}",
                 serde_json::to_string(data)
                     .unwrap_or_else(|_| "Unable to serialize data".to_string())
             );
         } else if !self.errors.is_empty() {
-            trace!("  Error details: {:?}", self.errors);
+            trace!("Error details: {:?}", self.errors);
         }
 
-        (self.status, Json(self)).into_response()
+        let context = Span::current().context();
+        let span = context.span();
+
+        let trace_id = get_trace_id();
+
+        match serde_json::to_string(&self) {
+            Ok(data) => {
+                span.set_attribute(opentelemetry::KeyValue::new("payload", data));
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to serialize payload");
+            }
+        }
+
+        let mut response = (self.status, Json(self)).into_response();
+
+        if let Some(trace_id) = trace_id {
+            response.headers_mut().insert(
+                axum::http::header::HeaderName::from_static("x-trace-id"),
+                trace_id.parse().unwrap(),
+            );
+        }
+
+        response
+    }
+}
+
+pub fn get_trace_id() -> Option<String> {
+    let context = Span::current().context();
+    let span = context.span();
+
+    let span_context = span.span_context();
+
+    if span_context.is_valid() {
+        Some(span_context.trace_id().to_string())
+    } else {
+        None
     }
 }

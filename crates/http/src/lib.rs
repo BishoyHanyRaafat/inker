@@ -1,7 +1,8 @@
 #![allow(clippy::result_large_err)]
 
 use entities::sea_orm_active_enums::OauthProvider;
-use sea_orm::DatabaseConnection;
+use repository::Repository;
+use std::fmt;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use user_agent_parser::UserAgentParser;
@@ -15,35 +16,44 @@ pub mod routes;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: DatabaseConnection,
+    pub db: Repository,
     pub ua_parser: Arc<UserAgentParser>,
     pub providers: Providers,
     pub http_client: reqwest::Client,
-    pub youtube_captions: yt_processing::YouTubeCaptions,
     pub queue_storage: Arc<Mutex<dyn apalis_config::JobQueue>>,
+}
+
+impl fmt::Debug for AppState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppState")
+            .field("db", &self.db)
+            .field("ua_parser", &"<UserAgentParser>")
+            .field("providers", &self.providers)
+            .field("http_client", &self.http_client)
+            .field("queue_storage", &"<JobQueue>")
+            .finish()
+    }
 }
 
 impl AppState {
     pub fn new(
-        db: DatabaseConnection,
+        db: impl Into<Repository>,
         ua_parser: Arc<UserAgentParser>,
         providers: Providers,
         http_client: reqwest::Client,
-        youtube_captions: yt_processing::YouTubeCaptions,
         queue_storage: Arc<Mutex<dyn apalis_config::JobQueue>>,
     ) -> Self {
         Self {
-            db,
+            db: db.into(),
             ua_parser,
             providers,
             http_client,
-            youtube_captions,
             queue_storage,
         }
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Providers {
     pub github: OAuthProviderInfo,
     pub google: OAuthProviderInfo,

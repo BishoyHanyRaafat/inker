@@ -36,13 +36,19 @@ impl_into_response!(BaseError, AuthError, NotesError);
 
 pub type AppError = ApiResponse<()>;
 
-impl From<DbErr> for ApiResponse<()> {
+impl From<DbErr> for AppError {
     fn from(e: DbErr) -> Self {
         BaseError::DatabaseError.get_response().with_debug(e)
     }
 }
 
-impl From<reqwest::Error> for ApiResponse<()> {
+impl From<DbErr> for BaseError {
+    fn from(_: DbErr) -> Self {
+        BaseError::DatabaseError
+    }
+}
+
+impl From<reqwest::Error> for AppError {
     fn from(e: reqwest::Error) -> Self {
         BaseError::InternalServer.get_response().with_debug(e)
     }
