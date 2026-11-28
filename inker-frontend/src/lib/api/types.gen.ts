@@ -4,6 +4,14 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AppJobResult = {
+  data: Array<ScheduledQuestion>;
+  type: 'question_generation';
+} | {
+  data: string;
+  type: 'summary_generation';
+};
+
 export type Auth = {
   access_token: Token;
   refresh_token: Token;
@@ -19,6 +27,23 @@ export type ClozeQuestion = {
 export type FlashCardQuestion = {
   answer: string;
   question: string;
+};
+
+export type JobSseError = {
+  code: JobSseErrorCode;
+  message: string;
+};
+
+export type JobSseErrorCode = 'failed' | 'serialization' | 'invalid_result';
+
+export type JobStatus = 'Pending' | 'Queued' | 'Running' | 'Done' | 'Failed' | 'Killed';
+
+export type JobTaskResult = {
+  attempt: number;
+  error?: string | null;
+  result?: null | AppJobResult;
+  status: JobStatus;
+  task_id: string;
 };
 
 export type LoginUser = {
@@ -79,6 +104,25 @@ export type ResponseAuth = {
   data?: {
     access_token: Token;
     refresh_token: Token;
+  };
+  debug?: string | null;
+  errors?: {
+    [key: string]: Array<string>;
+  };
+  message: string;
+  redirect_to?: string | null;
+};
+
+/**
+ * Standard API Response
+ */
+export type ResponseJobTaskResult = {
+  data?: {
+    attempt: number;
+    error?: string | null;
+    result?: null | AppJobResult;
+    status: JobStatus;
+    task_id: string;
   };
   debug?: string | null;
   errors?: {
@@ -337,6 +381,72 @@ export type SignupResponses = {
 };
 
 export type SignupResponse = SignupResponses[keyof SignupResponses];
+
+export type GetJobData = {
+  body?: never;
+  path: {
+    job_type: AvailableWorkers;
+    job_id: string;
+  };
+  query?: never;
+  url: '/api/v1/jobs';
+};
+
+export type GetJobErrors = {
+  /**
+   * Resource not found
+   */
+  404: ResponseString;
+  /**
+   * Internal server error
+   */
+  500: ResponseString;
+};
+
+export type GetJobError = GetJobErrors[keyof GetJobErrors];
+
+export type GetJobResponses = {
+  200: ResponseJobTaskResult;
+};
+
+export type GetJobResponse = GetJobResponses[keyof GetJobResponses];
+
+export type SseData = {
+  body?: never;
+  path: {
+    job_type: AvailableWorkers;
+    job_id: string;
+  };
+  query?: never;
+  url: '/api/v1/jobs/sse';
+};
+
+export type SseResponses = {
+  /**
+   * Server-Sent Events stream.
+   *
+   *             Available events:
+   *
+   *             - job: Emitted when the job completes successfully.
+   *               Data: JobTaskResult (JSON).
+   *
+   *             - error: Emitted when the job fails.
+   *               error: JobSseError (JSON).
+   *
+   *             Example:
+   *
+   *             event: job
+   *             data: {"status":"completed"}
+   *
+   *             event: error
+   *             data: {""}
+   *
+   *
+   */
+  200: string;
+};
+
+export type SseResponse = SseResponses[keyof SseResponses];
 
 export type GetNotesData = {
   body?: never;

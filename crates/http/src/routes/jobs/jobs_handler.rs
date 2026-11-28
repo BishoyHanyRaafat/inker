@@ -27,6 +27,20 @@ pub enum JobStatus {
     Killed,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct JobSseError {
+    pub code: JobSseErrorCode,
+    pub message: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobSseErrorCode {
+    Failed,
+    Serialization,
+    InvalidResult,
+}
+
 impl From<apalis_core::task::status::Status> for JobStatus {
     fn from(s: apalis_core::task::status::Status) -> Self {
         match s {
@@ -75,7 +89,7 @@ impl TryFrom<TaskResult<AppJobResult>> for JobTaskResult {
 #[utoipa::path(
     get,
     path = "/api/v1/jobs",
-    tag = "notes",
+    tag = "jobs",
     security(
         ("bearer" = [])
     ),
@@ -111,8 +125,8 @@ pub async fn get_job(
 /// SSE for the job
 #[utoipa::path(
     get,
-    path = "/api/v1/jobs",
-    tag = "notes",
+    path = "/api/v1/jobs/sse",
+    tag = "jobs",
     security(
         ("bearer" = [])
     ),
@@ -128,7 +142,7 @@ pub async fn get_job(
               Data: JobTaskResult (JSON).
 
             - error: Emitted when the job fails.
-              Data: Error message (text).
+              error: JobSseError (JSON).
 
             Example:
 
@@ -136,7 +150,7 @@ pub async fn get_job(
             data: {\"status\":\"completed\"}
 
             event: error
-            data: Job failed
+            data: {\"\"}
 
             ",
             content_type = "text/event-stream",
@@ -167,15 +181,36 @@ fn create_job_event(result: Result<TaskResult<AppJobResult>, String>) -> Event {
                 Err(error) => {
                     tracing::error!("Failed to serialize job event: {}", error);
 
-                    Event::default().event("error").data("Something went wrong")
+                    create_error_event(JobSseErrorCode::Serialization)
                 }
             },
             Err(error) => {
                 tracing::error!("Failed to convert job result: {}", error);
 
-                Event::default().event("error").data("Something went wrong")
+                create_error_event(JobSseErrorCode::InvalidResult)
             }
         },
-        Err(error) => Event::default().event("error").data(error),
+        Err(error) => {
+            tracing::error!("Job failed: {}", error);
+
+            create_error_event(JobSseErrorCode::Failed)
+        }
     }
+}
+
+fn create_error_event(code: JobSseErrorCode) -> Event {
+    let error = JobSseError {
+        message: match code {
+            JobSseErrorCode::Failed => "Job failed",
+            JobSseErrorCode::Serialization => "Failed to serialize job result",
+            JobSseErrorCode::InvalidResult => "Invalid job result",
+        }
+        .to_string(),
+        code,
+    };
+
+    Event::default()
+        .event("error")
+        .json_data(error)
+        .expect("JobSseError serialization should never fail")
 }
