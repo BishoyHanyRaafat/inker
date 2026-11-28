@@ -4,30 +4,23 @@ use apalis::{
     prelude::{BackendFactory, ParallelizeExt, WorkerBuilder},
 };
 use apalis_postgres::factory::PostgresStorageFactory;
-use sea_orm::Database;
 use shared_worker::AvailableWorkers;
 use sqlx::PgPool;
 use std::sync::Arc;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use yt_processing::YouTubeCaptions;
 
 use worker::{
     app_state::AppState,
     config,
     jobs::{generate_questions, generate_summary},
+    otel::init_tracing,
 };
 const CPUN: usize = 7;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv().ok();
-    tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer())
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "agentic_pipeline=info,rig=info".into()),
-        )
-        .init();
+    let tracing_sub = init_tracing();
 
     let config = config::Config::from_env()?;
     let pool = PgPool::connect(&config.database_url)
@@ -40,7 +33,7 @@ async fn main() -> Result<()> {
 
     let app_state = Arc::new(AppState {
         youtube_captions: YouTubeCaptions::new().unwrap(),
-        db: Database::connect(config.database_url)
+        db: repository::Repository::connect(&config.database_url)
             .await
             .expect("Couldn't connect to the database"),
     });
@@ -65,5 +58,6 @@ async fn main() -> Result<()> {
         .build(generate_questions);
 
     tokio::try_join!(summary_worker.run(), question_worker.run()).unwrap();
+    tracing_sub.shutdown().unwrap();
     Ok(())
 }

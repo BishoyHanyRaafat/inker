@@ -5,6 +5,7 @@ members = [
   "crates/entities",
   "crates/http",
   "crates/migration",
+  "crates/repository",
   "crates/shared-worker",
   "crates/worker",
   "crates/yt-processing",
@@ -32,6 +33,7 @@ chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
 # Entities crate
 entities = { path = "crates/entities" }
+repository = { path = "crates/repository" }
 futures = "0.3.34"
 http-body-util = "0.1"
 jsonwebtoken = "9.3"
@@ -73,6 +75,13 @@ utoipa-swagger-ui = { version = "9", features = ["axum"] }
 uuid = { version = "1", features = ["v4"] }
 vtt = "1.0.0"
 yt-processing = { path = "crates/yt-processing" }
+
+# OpenTelemetry bridge & OTLP gRPC exporter
+axum-otel = "0.34.1"
+opentelemetry = "0.33"
+opentelemetry-otlp = { version = "0.33", features = ["grpc-tonic", "trace"] }
+opentelemetry_sdk = "0.33"
+tracing-opentelemetry = "0.34"
 
 [patch.crates-io]
 yt-transcript-rs = { git = "https://github.com/BishoyHanyRaafat/yt-transcript-rs", branch = "main" }
